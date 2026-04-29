@@ -7,7 +7,7 @@ class ApiEndpoints(
 ) {
     fun getUrl(): String =  when (environment) {
         Environment.PRODUCTION ->
-            "https://transaction.cieloecommerce.cielo.com.br/post/api/public/v1/card"
+            "https://www.pagador.com.br/post/api/public/v1/card"
         Environment.SANDBOX ->
             "https://transactionsandbox.pagador.com.br/post/api/public/v1/card"
     }
