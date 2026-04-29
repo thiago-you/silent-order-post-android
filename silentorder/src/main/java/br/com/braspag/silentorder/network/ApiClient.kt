@@ -8,14 +8,12 @@ import okhttp3.Response
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 
-class ApiClient(
+internal class ApiClient(
     private val environment: Environment,
 ) {
     fun sendRequest(formBody: FormBody): Response {
-        val url = ApiEndpoints(environment).getUrl()
+        val url = environment.baseUrl
 
-        val client = buildClient()
-        
         val request = Request
             .Builder()
             .url(url)
@@ -25,15 +23,19 @@ class ApiClient(
         return client.newCall(request).execute()
     }
 
-    private fun buildClient() = OkHttpClient
-        .Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .addInterceptor(getLogInterceptor())
-        .addInterceptor(RetryInterceptor.create())
-        .build()
+    companion object {
+        private val client: OkHttpClient by lazy {
+            OkHttpClient
+                .Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .addInterceptor(getLogInterceptor())
+                .addInterceptor(RetryInterceptor.create())
+                .build()
+        }
 
-    private fun getLogInterceptor() = HttpLoggingInterceptor().apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        private fun getLogInterceptor() = HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.HEADERS
+        }
     }
 }

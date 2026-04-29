@@ -16,13 +16,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
 class MainActivity : AppCompatActivity() {
     private val parentJob = Job()
 
     private val coroutineContext: CoroutineContext
-        get() = parentJob + Dispatchers.IO
+        get() = parentJob + Dispatchers.Main
 
     private val scope = CoroutineScope(coroutineContext)
 
@@ -41,29 +42,37 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<FloatingActionButton>(R.id.fab)?.setOnClickListener {
             scope.launch {
-                TokenRemoteDatasource.getAccessToken(
-                    merchantId = "YOUR-MERCHANT-ID",
-                    onSuccess = { accessToken -> silentOrder(accessToken) },
-                    onError = { e -> snackbar("Error! code = $e") },
-                )
+                withContext(Dispatchers.IO) {
+                    TokenRemoteDatasource.getAccessToken(
+                        merchantId = "YOUR-MERCHANT-ID",
+                        onSuccess = { accessToken ->
+                            scope.launch { silentOrder(accessToken) }
+                        },
+                        onError = { e ->
+                            scope.launch { snackbar("Error! code = $e") }
+                        },
+                    )
+                }
             }
         }
     }
 
-    private fun silentOrder(accessToken: String) {
+    private suspend fun silentOrder(accessToken: String) {
         snackbar("Sucesso! AccessToken = $accessToken")
 
         sdk.withAccessToken(accessToken)
             .withBinQuery(true)
             .withResponseLog(true)
 
-        sdk.sendCardData(
-            cardHolderName = "Joselito Barbacena",
-            cardNumber = "4000000000001091",
-            cardExpirationDate = "10/2029",
-            cardCvv = "621",
-            onResult = Result()
-        )
+        withContext(Dispatchers.IO) {
+            sdk.sendCardData(
+                cardHolderName = "Joselito Barbacena",
+                cardNumber = "4000000000001091",
+                cardExpirationDate = "10/2029",
+                cardCvv = "621",
+                onResult = Result(),
+            )
+        }
     }
 
     private fun snackbar(message: String) {
@@ -74,14 +83,16 @@ class MainActivity : AppCompatActivity() {
 
     private inner class Result : SilentOrderResult {
         override fun onValidation(errors: List<ValidationResults>) {
-            snackbar(">>>>>> Validation issue(s) - $errors")
+            scope.launch { snackbar(">>>>>> Validation issue(s) - $errors") }
         }
 
         override fun onResult(result: ApiResult) {
-            if (result.data != null) {
-                snackbar(">>>>>> Success - payment token: ${result.data?.paymentToken}")
-            } else {
-                snackbar(">>>>>> Error - $result")
+            scope.launch {
+                if (result.data != null) {
+                    snackbar(">>>>>> Success - payment token: ${result.data?.paymentToken}")
+                } else {
+                    snackbar(">>>>>> Error - $result")
+                }
             }
         }
     }

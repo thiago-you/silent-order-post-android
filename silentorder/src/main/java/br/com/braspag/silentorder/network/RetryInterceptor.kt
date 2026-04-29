@@ -10,16 +10,17 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
 
-class RetryInterceptor private constructor(
+internal class RetryInterceptor private constructor(
     private val maxRetries: Int = 3,
     private val initialDelay: Long = 1000L,
     private val multiplier: Double = 2.0,
     private val maxDelay: Long = 3000L,
     private val retryOnServerError: Boolean = true,
-    private val retryOnClientErrors: Set<Int> = setOf(408, 429)
+    private val retryOnClientErrors: Set<Int> = setOf(408, 429),
 ) : Interceptor {
-
     companion object RetryInterceptorFactory {
+        private const val MAX_ERROR_BODY_SIZE = 1024L
+
         fun create() = RetryInterceptor()
     }
 
@@ -28,11 +29,13 @@ class RetryInterceptor private constructor(
 
         var response: Response? = null
         var exception: IOException? = null
+        var lastResponseCode: Int? = null
+        var lastResponseBody: String? = null
         var attempts = 0
 
         while (attempts < maxRetries) {
             try {
-                response?.body?.close()
+                response?.close()
 
                 response = chain.proceed(request)
 
@@ -40,7 +43,23 @@ class RetryInterceptor private constructor(
                     return response
                 }
 
-                response.body?.close()
+                lastResponseCode = response.code
+
+                lastResponseBody =
+                    runCatching {
+                        response.peekBody(MAX_ERROR_BODY_SIZE).string()
+                    }.getOrNull()
+
+                lastResponseBody =
+                    lastResponseBody
+                        .orEmpty()
+                        .ifEmpty { response.message }
+
+                response.close()
+
+                if (attempts >= maxRetries - 1) {
+                    break
+                }
 
                 val delay = calculateDelay(attempts)
 
@@ -60,7 +79,11 @@ class RetryInterceptor private constructor(
             attempts++
         }
 
-        throw exception ?: IOException("Unexpected error occurred after $maxRetries attempts")
+        val responseMsg = "Response: $lastResponseCode - ${lastResponseBody.orEmpty()}"
+
+        throw exception ?: IOException(
+            "Request failed after $maxRetries attempts. $responseMsg",
+        )
     }
 
     private fun isSuccessful(response: Response): Boolean = response.isSuccessful
@@ -75,19 +98,25 @@ class RetryInterceptor private constructor(
         }
     }
 
-    private fun shouldRetryException(exception: IOException): Boolean = when (exception) {
-        is SocketTimeoutException -> true
-        is UnknownHostException -> true
+    private fun shouldRetryException(exception: IOException): Boolean =
+        when (exception) {
+            is SocketTimeoutException -> {
+                true
+            }
 
-        else -> {
-            val message = exception.message?.lowercase() ?: ""
+            is UnknownHostException -> {
+                true
+            }
 
-            message.contains("timeout") ||
-                message.contains("connection") ||
-                message.contains("refused") ||
-                message.contains("reset")
+            else -> {
+                val message = exception.message?.lowercase() ?: ""
+
+                message.contains("timeout") ||
+                    message.contains("connection") ||
+                    message.contains("refused") ||
+                    message.contains("reset")
+            }
         }
-    }
 
     private fun calculateDelay(attempt: Int): Long {
         val baseDelay = initialDelay * multiplier.pow(attempt.toDouble())
