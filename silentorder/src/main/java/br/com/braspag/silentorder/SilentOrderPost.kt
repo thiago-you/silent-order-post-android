@@ -15,7 +15,6 @@ class SilentOrderPost(
     private var enableBinQuery = false
     private var logResponse = false
 
-    private val cardValidation = CardValidation()
     private val remoteDatasource by lazy { RemoteDatasource(environment) }
 
     fun withAccessToken(accessToken: String) = this.apply {
@@ -35,7 +34,7 @@ class SilentOrderPost(
         cardNumber: String = "",
         cardExpirationDate: String = "",
         cardCvv: String = "",
-        onResult: SilentOrderResult
+        onResult: SilentOrderResult,
     ) {
         val validationErrors = validate(cardHolderName, cardNumber, cardExpirationDate, cardCvv)
 
@@ -52,7 +51,7 @@ class SilentOrderPost(
                 cardNumber = cardNumber,
                 cardExpiration = cardExpirationDate,
                 cardCvv = cardCvv,
-                onResult = onResult
+                onResult = onResult,
             )
         } catch (e: Exception) {
             onResult.onResult(
@@ -60,7 +59,7 @@ class SilentOrderPost(
                     code = NETWORK_ERROR_CODE,
                     message = e.message ?: UNKNOWN_ERROR_MESSAGE,
                     data = null,
-                )
+                ),
             )
         }
     }
@@ -69,18 +68,19 @@ class SilentOrderPost(
         cardHolderName: String,
         cardNumber: String,
         cardExpirationDate: String,
-        cardCvv: String
+        cardCvv: String,
     ): List<ValidationResults> {
         val fieldChecks = mapOf(
+            CardFields.ACCESS_TOKEN to accessToken,
             CardFields.CARD_HOLDER_NAME to cardHolderName,
             CardFields.CARD_NUMBER to cardNumber,
             CardFields.CARD_EXPIRATION to cardExpirationDate,
-            CardFields.CARD_CVV to cardCvv
+            CardFields.CARD_CVV to cardCvv,
         )
 
         return fieldChecks
             .filter { (_, value) -> value.isBlank() }
-            .map { (cardField, _) -> cardValidation.getValidationResult(cardField) }
+            .map { (cardField, _) -> CardValidation.getValidationResult(cardField) }
     }
 
     private companion object {

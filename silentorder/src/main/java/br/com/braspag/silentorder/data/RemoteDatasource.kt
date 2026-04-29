@@ -10,6 +10,9 @@ import br.com.braspag.silentorder.network.ApiResultHandler
 internal class RemoteDatasource(
     private val environment: Environment,
 ) {
+    private val apiClient by lazy { ApiClient(environment) }
+    private val resultHandler = ApiResultHandler(logResponse = false)
+
     fun silentOrder(
         accessToken: String,
         enableBinQuery: Boolean,
@@ -26,19 +29,28 @@ internal class RemoteDatasource(
             cardHolderName = cardHolderName,
             cardNumber = cardNumber,
             cardExpiration = cardExpiration,
-            cardCvv = cardCvv
+            cardCvv = cardCvv,
         )
 
-        val response = ApiClient(environment).sendRequest(formBody)
+        val response = apiClient.sendRequest(formBody)
 
-        val successResult = ApiResultHandler(logResponse).fromResponse(response)
+        response.use {
+            val handler = if (logResponse) ApiResultHandler(logResponse = true) else resultHandler
 
-        val apiResult = ApiResult(
-            code = response.code.toString(),
-            message = response.message,
-            data = successResult
-        )
-        
-        onResult.onResult(apiResult)
+            val successResult = handler.fromResponse(it)
+
+            val message = when {
+                it.isSuccessful -> it.message
+                else -> it.message.ifEmpty { "Request failed" }
+            }
+
+            val apiResult = ApiResult(
+                code = it.code.toString(),
+                message = message,
+                data = successResult,
+            )
+
+            onResult.onResult(apiResult)
+        }
     }
 }

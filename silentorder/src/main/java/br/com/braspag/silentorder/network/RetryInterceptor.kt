@@ -10,7 +10,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.random.Random
 
-class RetryInterceptor private constructor(
+internal class RetryInterceptor private constructor(
     private val maxRetries: Int = 3,
     private val initialDelay: Long = 1000L,
     private val multiplier: Double = 2.0,

@@ -7,9 +7,15 @@ O SDK **Silent Order Post** é uma integração que a **Cielo** oferece aos loji
 Esse método possibilita o envio dos dados do pagamento do seu cliente de forma segura, diretamente em nosso sistema. Os dados de pagamento, tais como número do cartão e data de validade são armazenados no ambiente da **Cielo**, que conta com a certificação PCI DSS 3.2.
 
 ## Últimas Alterações
+- Refatoração do callback para a interface `SilentOrderResult` com `onResult` e `onValidation`
+- Adição de retry com backoff exponencial nas requisições HTTP
+- Validação do `AccessToken` antes do envio
+- Singleton do `OkHttpClient` para reutilização de conexões
+- Remoção de logging do body HTTP por segurança (dados de cartão)
+- Correção de tratamento de erros de rede via callback
 - Migração do repositório JCenter (descontinuado) para o Jitpack.io
 - Migração das dependências de Support (Jetifier) para Androidx
-- Atualização SDK suportado e compilado para a API 33
+- Atualização SDK suportado e compilado para a API 35
 - Atualização das depêndencias do Gradle
 - Removido plugins depreciados (kotlin synthetics)
 - Atualizado versão do Gradle e do Kotlin
@@ -82,7 +88,7 @@ Depois, adicione a implementação da dependência no `build.gradle` do seu mód
 
 ```gradle
 dependencies {
-    implementation 'com.github.thiago-you:silent-order-post:1.0.0'
+    implementation 'com.github.thiago-you:silent-order-post:2.0.0'
 }
 ```
 
@@ -91,7 +97,7 @@ Feito isso, podemos proseguir com um exemplo de utilização.
 2.1 - Imports
 
 ```
-import br.com.braspag.silentorder.Environment
+import br.com.braspag.silentorder.enums.Environment
 import br.com.braspag.silentorder.SilentOrderPost
 ```
 
@@ -114,30 +120,50 @@ val sdk = SilentOrderPost(Environment.SANDBOX)
 De posse do ***AccessToken***, é obrigatório configurá-lo antes do envio de dados do cartão.
 
 ```
-sdk.accessToken = accessToken
+sdk.withAccessToken(accessToken)
 ```
 
 Você pode também habilitar o binQuery (por default é ***false***).
 
 ```
-sdk.enableBinQuery = true
+sdk.withBinQuery(true)
+```
+
+Ou encadear as configurações:
+
+```
+sdk.withAccessToken(accessToken)
+    .withBinQuery(true)
+    .withResponseLog(true)
 ```
 
 2.4 - Envio de dados do cartão
 
 Para enviar os dados do cartão, usa-se o método ```sendCardData```.
 
-```
+```kotlin
 sdk.sendCardData(
     cardHolderName = "José Alves Madeira da Silva",
     cardNumber = "4000000000001091",
     cardExpirationDate = "10/2029",
     cardCvv = "621",
-    onError = { println(">>>>>> Error - $it") },
-    onSuccess = { println(">>>>>> Success - payment token: ${it.paymentToken}") },
-    onValidation = { println(">>>>>> Validation issue(s) - $it") }
+    onResult = object : SilentOrderResult {
+        override fun onValidation(errors: List<ValidationResults>) {
+            println(">>>>>> Validation issue(s) - $errors")
+        }
+
+        override fun onResult(result: ApiResult) {
+            if (result.data != null) {
+                println(">>>>>> Success - payment token: ${result.data?.paymentToken}")
+            } else {
+                println(">>>>>> Error - code: ${result.code} message: ${result.message}")
+            }
+        }
+    }
 )
 ```
+
+> **Nota:** O método `sendCardData` executa a requisição de forma síncrona. É responsabilidade do chamador executá-lo em uma thread de background (ex: `Dispatchers.IO` com coroutines).
 
 | Propriedade | Descrição |	
 |-------------|-----------|
@@ -145,9 +171,7 @@ sdk.sendCardData(
 | cardNumber | Número do cartão de crédito/débito  |
 | cardExpirationDate | Data de Validade do cartão de crédito/débito (DD/YYYY) |
 | cardCvv | Código de Segurança do cartão de crédito/débito |
-| onError | Callback para tratamento de caso de erro. Será retornado o código e a descrição do erro |
-| onSuccess | Callback utilizado em caso de sucesso. Será retornado o PaymentToken, e também os dados do cartão caso tenha solicitado realizar a verificação do cartão. Por questões de segurança esse PaymentToken poderá ser usado apenas para uma autorização. Após o processamento do mesmo, este será invalidado. |
-| onValidation | Callback utilizado para validação (dados incorretos). Serão retornados detalhes de campos com erro. |
+| onResult | Interface `SilentOrderResult` com callbacks `onValidation` e `onResult` |
 
 2.5 - Detalhamento dos retornos nos callbacks
 
@@ -164,27 +188,26 @@ data class ValidationResults(
 Caso ocorra, neste callback será retornada uma lista com objetos do tipo ```ValidationResults```.
 
 
-```onError```
+```onResult```
 
 ```
-data class ErrorResult(
-    val errorCode : String,
-    val errorMessage : String
+data class ApiResult(
+    val code: String,
+    val message: String,
+    val data: SuccessResult?
 )
 ```
 
-Caso ocorra, neste callback será retornado um objeto do tipo ```ErrorResult```.
-
-```onSuccess```
+O callback `onResult` é chamado com um `ApiResult`. Quando `data` não é nulo, a requisição foi bem-sucedida:
 
 ```
 data class SuccessResult(
-    val paymentToken: String,
+    val paymentToken: String?,
     val brand: String?,
-    val foreignCard: String?,
+    val foreignCard: Boolean?,
     val binQueryReturnCode: String?,
     val binQueryReturnMessage: String?
 )
 ```
 
-Caso ocorra, neste callback será retornado um objeto do tipo ```SuccessResult```.
+Quando `data` é nulo, ocorreu um erro — `code` e `message` contêm os detalhes do erro.

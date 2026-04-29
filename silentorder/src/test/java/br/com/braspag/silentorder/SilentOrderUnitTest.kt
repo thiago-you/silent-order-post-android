@@ -1,72 +1,135 @@
 package br.com.braspag.silentorder
 
-import br.com.braspag.silentorder.model.ErrorResult
-import br.com.braspag.silentorder.model.SuccessResult
+import br.com.braspag.silentorder.enums.Environment
+import br.com.braspag.silentorder.model.ApiResult
+import br.com.braspag.silentorder.model.SilentOrderResult
 import br.com.braspag.silentorder.model.ValidationResults
-import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Test
 
 class SilentOrderUnitTest {
 
     private lateinit var sdk: SilentOrderPost
+    private var validationErrors: List<ValidationResults> = emptyList()
+    private var apiResult: ApiResult? = null
 
-    var validationErrors: List<ValidationResults> = mutableListOf()
-    lateinit var error: ErrorResult
+    private val result = object : SilentOrderResult {
+        override fun onValidation(errors: List<ValidationResults>) {
+            validationErrors = errors
+        }
+
+        override fun onResult(result: ApiResult) {
+            apiResult = result
+        }
+    }
 
     @Before
     fun setup() {
         sdk = SilentOrderPost(Environment.SANDBOX)
+        validationErrors = emptyList()
+        apiResult = null
     }
 
     @Test
-    fun silentOrderPost_invalid() {
+    fun `sendCardData with all empty fields returns validation errors for all fields`() {
+        sdk.withAccessToken("")
 
-        // must change for each call
-        sdk.accessToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        sdk.enableBinQuery = true
+        sdk.sendCardData(onResult = result)
+
+        assertEquals(5, validationErrors.size)
+        assertTrue(validationErrors.any { it.field == "AccessToken" })
+        assertTrue(validationErrors.any { it.field == "HolderName" })
+        assertTrue(validationErrors.any { it.field == "RawNumber" })
+        assertTrue(validationErrors.any { it.field == "Expiration" })
+        assertTrue(validationErrors.any { it.field == "SecurityCode" })
+    }
+
+    @Test
+    fun `sendCardData with only missing card fields returns card validation errors`() {
+        sdk.withAccessToken("valid-token")
 
         sdk.sendCardData(
-            cardCvv = "xxx",
-            onError = errorFunction,
-            onSuccess = successFunction,
-            onValidation = validationFunction
+            cardCvv = "123",
+            onResult = result,
         )
 
-        assert(validationErrors.isNotEmpty())
+        assertEquals(3, validationErrors.size)
+        assertTrue(validationErrors.any { it.field == "HolderName" })
+        assertTrue(validationErrors.any { it.field == "RawNumber" })
+        assertTrue(validationErrors.any { it.field == "Expiration" })
     }
 
     @Test
-    fun silentOrderPost_isUnauthorized() {
-
-        // must change for each call
-        sdk.accessToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-        sdk.enableBinQuery = true
+    fun `sendCardData with blank accessToken returns validation error`() {
+        sdk.withAccessToken("   ")
 
         sdk.sendCardData(
-            cardHolderName = "Joselito Barbacena",
+            cardHolderName = "Test Holder",
             cardNumber = "4000000000001091",
             cardExpirationDate = "10/2029",
             cardCvv = "621",
-            onError = errorFunction,
-            onSuccess = successFunction,
-            onValidation = validationFunction
+            onResult = result,
         )
 
-        assert(error.errorCode.toInt() == 401)
+        assertEquals(1, validationErrors.size)
+        assertEquals("AccessToken", validationErrors.first().field)
     }
 
-    private val validationFunction: ((v: List<ValidationResults>) -> Unit) = {
-        println(">>>>>> Validation: $it")
-        validationErrors = it
+    @Test
+    fun `sendCardData with all valid fields does not trigger validation`() {
+        sdk.withAccessToken("valid-token")
+
+        sdk.sendCardData(
+            cardHolderName = "Test Holder",
+            cardNumber = "4000000000001091",
+            cardExpirationDate = "10/2029",
+            cardCvv = "621",
+            onResult = result,
+        )
+
+        assertTrue(validationErrors.isEmpty())
     }
 
-    private val errorFunction: ((e: ErrorResult) -> Unit) = {
-        println(">>>>>>>> Error - $it - errorCode: ${it.errorCode} - errorMessage: ${it.errorMessage}")
-        error = it
+    @Test
+    fun `sendCardData with blank card holder name returns validation error`() {
+        sdk.withAccessToken("valid-token")
+
+        sdk.sendCardData(
+            cardHolderName = "",
+            cardNumber = "4000000000001091",
+            cardExpirationDate = "10/2029",
+            cardCvv = "621",
+            onResult = result,
+        )
+
+        assertEquals(1, validationErrors.size)
+        assertEquals("HolderName", validationErrors.first().field)
     }
 
-    private val successFunction: ((s: SuccessResult) -> Unit) = {
-        println(">>>>>> Success - $it")
+    @Test
+    fun `sendCardData with whitespace-only fields triggers validation`() {
+        sdk.withAccessToken("valid-token")
+
+        sdk.sendCardData(
+            cardHolderName = "   ",
+            cardNumber = "4000000000001091",
+            cardExpirationDate = "10/2029",
+            cardCvv = "621",
+            onResult = result,
+        )
+
+        assertEquals(1, validationErrors.size)
+        assertEquals("HolderName", validationErrors.first().field)
     }
 
+    @Test
+    fun `builder pattern returns same instance`() {
+        val instance = sdk.withAccessToken("token")
+            .withBinQuery(true)
+            .withResponseLog(false)
+
+        assertTrue(instance === sdk)
+    }
 }
