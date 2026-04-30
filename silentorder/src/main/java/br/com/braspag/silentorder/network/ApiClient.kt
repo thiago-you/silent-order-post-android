@@ -1,6 +1,7 @@
 package br.com.braspag.silentorder.network
 
 import br.com.braspag.silentorder.enums.Environment
+import br.com.braspag.silentorder.enums.Provider
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -10,9 +11,10 @@ import java.util.concurrent.TimeUnit
 
 internal class ApiClient(
     private val environment: Environment,
+    private val provider: Provider = Provider.BRASPAG,
 ) {
     fun sendRequest(formBody: FormBody): Response {
-        val url = environment.baseUrl
+        val url = environment.getBaseUrl(provider)
 
         val request = Request
             .Builder()

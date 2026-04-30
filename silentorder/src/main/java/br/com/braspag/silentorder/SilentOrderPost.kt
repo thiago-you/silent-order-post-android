@@ -4,6 +4,7 @@ import br.com.braspag.silentorder.data.CardValidation
 import br.com.braspag.silentorder.data.RemoteDatasource
 import br.com.braspag.silentorder.enums.CardFields
 import br.com.braspag.silentorder.enums.Environment
+import br.com.braspag.silentorder.enums.Provider
 import br.com.braspag.silentorder.model.ApiResult
 import br.com.braspag.silentorder.model.SilentOrderResult
 import br.com.braspag.silentorder.model.ValidationResults
@@ -14,8 +15,9 @@ class SilentOrderPost(
     private var accessToken: String = ""
     private var enableBinQuery = false
     private var logResponse = false
+    private var provider: Provider = Provider.BRASPAG
 
-    private val remoteDatasource by lazy { RemoteDatasource(environment) }
+    private val remoteDatasource by lazy { RemoteDatasource(environment, provider) }
 
     fun withAccessToken(accessToken: String) = this.apply {
         this.accessToken = accessToken
@@ -23,6 +25,10 @@ class SilentOrderPost(
 
     fun withBinQuery(enable: Boolean) = this.apply {
         this.enableBinQuery = enable
+    }
+
+    fun withProvider(provider: Provider) = this.apply {
+        this.provider = provider
     }
 
     fun withResponseLog(log: Boolean) = this.apply {

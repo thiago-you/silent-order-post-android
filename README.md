@@ -98,6 +98,7 @@ Feito isso, podemos proseguir com um exemplo de utilização.
 
 ```
 import br.com.braspag.silentorder.enums.Environment
+import br.com.braspag.silentorder.enums.Provider
 import br.com.braspag.silentorder.SilentOrderPost
 ```
 
@@ -129,15 +130,29 @@ Você pode também habilitar o binQuery (por default é ***false***).
 sdk.withBinQuery(true)
 ```
 
+2.4 - Configurando o Provider
+
+É possível configurar o provedor de pagamento (por default é ***BRASPAG***).
+
+```
+sdk.withProvider(Provider.CIELO)
+```
+
+| Provider | Enum | Sandbox URL | Production URL |
+|----------|------|-------------|----------------|
+| Braspag (padrão) | Provider.BRASPAG | `https://transactionsandbox.pagador.com.br/post/api/public/v1/card` | `https://www.pagador.com.br/post/api/public/v1/card` |
+| Cielo | Provider.CIELO | `https://transactionsandbox.cieloecommerce.cielo.com.br/post/api/public/v1/card` | `https://transaction.cieloecommerce.cielo.com.br/post/api/public/v1/card` |
+
 Ou encadear as configurações:
 
 ```
 sdk.withAccessToken(accessToken)
     .withBinQuery(true)
+    .withProvider(Provider.CIELO)
     .withResponseLog(true)
 ```
 
-2.4 - Envio de dados do cartão
+2.5 - Envio de dados do cartão
 
 Para enviar os dados do cartão, usa-se o método ```sendCardData```.
 
@@ -173,7 +188,7 @@ sdk.sendCardData(
 | cardCvv | Código de Segurança do cartão de crédito/débito |
 | onResult | Interface `SilentOrderResult` com callbacks `onValidation` e `onResult` |
 
-2.5 - Detalhamento dos retornos nos callbacks
+2.6 - Detalhamento dos retornos nos callbacks
 
 
 ```onValidation```

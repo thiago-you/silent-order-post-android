@@ -1,6 +1,7 @@
 package br.com.braspag.silentorder.data
 
 import br.com.braspag.silentorder.enums.Environment
+import br.com.braspag.silentorder.enums.Provider
 import br.com.braspag.silentorder.model.ApiResult
 import br.com.braspag.silentorder.model.SilentOrderResult
 import br.com.braspag.silentorder.network.ApiClient
@@ -9,8 +10,9 @@ import br.com.braspag.silentorder.network.ApiResultHandler
 
 internal class RemoteDatasource(
     private val environment: Environment,
+    private val provider: Provider = Provider.BRASPAG,
 ) {
-    private val apiClient by lazy { ApiClient(environment) }
+    private val apiClient by lazy { ApiClient(environment, provider) }
     private val resultHandler = ApiResultHandler(logResponse = false)
 
     fun silentOrder(
