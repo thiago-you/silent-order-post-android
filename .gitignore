@@ -50,6 +50,9 @@ captures/
 .idea/copilot.data.migration.ask2agent.xml
 .idea/copilot.data.migration.edit.xml
 .idea/copilot.*
+.idea/codeStyles
+.idea/codeStyles/*
+.idea/appInsightsSettings.xml
 .kotlin
 
 # Keystore files
