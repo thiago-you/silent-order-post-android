@@ -52,6 +52,7 @@ captures/
 .idea/copilot.*
 .idea/codeStyles
 .idea/codeStyles/*
+.idea/codeStyles/Project.xml
 .idea/appInsightsSettings.xml
 .kotlin
 
